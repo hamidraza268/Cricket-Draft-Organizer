@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="Cricket Draft Roulette for Nakka Premier League.">
+  <title>Cricket Draft Roulette</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <style>
+    :root{color-scheme:dark;--bg:#101827;--card:#1b2940;--line:#30435f;--muted:#9eafc8;--gold:#f5c84b}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:#edf3ff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+    main{width:min(760px,100%);margin:auto;padding:20px 16px 36px}
+    header{text-align:center;margin:4px 0 14px}
+    header .eyebrow{color:#f5c84b;font-size:11px;letter-spacing:2px;font-weight:900}
+    h1{font-size:clamp(21px,5vw,29px);margin:5px 0 0;letter-spacing:.4px}
+    .wheel-wrap{position:relative;width:min(100%,430px);aspect-ratio:1;margin:0 auto}
+    canvas{width:100%;height:100%;display:block}
+    .pointer{position:absolute;top:-2px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid #fff1a8;filter:drop-shadow(0 2px 4px #000)}
+    .controls{display:flex;align-items:center;justify-content:center;gap:13px;margin:15px 0 10px}
+    button{font:inherit;border:0;cursor:pointer}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .reset{background:#293951;color:#f0f5ff;padding:10px 24px;border-radius:10px;font-weight:750;border:1px solid #425675}
+    .toggle{width:28px;height:28px;background:transparent;display:grid;place-items:center;padding:0}
+    .dot{width:10px;height:10px;border-radius:50%;background:#fff;border:1px solid #aab4c4;box-shadow:0 0 0 3px #ffffff12}
+    .toggle.on .dot{background:#f5e8c8;border-color:#ffe3a0;box-shadow:0 0 0 4px #f5c76b30}
+    .spin{display:block;width:100%;padding:16px;border-radius:12px;background:linear-gradient(135deg,#ffcf4b,#f59b16);color:#241700;font-size:19px;font-weight:950;letter-spacing:1.5px;box-shadow:0 5px 0 #a9600a;margin:0 0 15px}
+    .result{background:var(--card);border:1px solid #8b6b2b;border-radius:12px;padding:13px;text-align:center;margin-bottom:14px;min-height:70px}
+    .result small{display:block;color:#f4c95d;font-weight:800;letter-spacing:1.3px;margin-bottom:4px}
+    .result strong{font-size:20px;color:#fff1bd}
+    .progress-line{display:flex;justify-content:space-between;color:#aebbd0;font-size:12px;margin:0 1px 7px}
+    .track{height:9px;background:#293951;border-radius:20px;overflow:hidden;margin-bottom:16px}
+    .bar{height:100%;width:0;background:linear-gradient(90deg,#08a98c,#f59b16,#e52f66);border-radius:20px;transition:width .25s}
+    .columns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+    .panel h2{font-size:13px;margin:0 0 10px;color:#dce8fb;letter-spacing:.5px}
+    .list{display:flex;flex-direction:column;gap:8px}
+    .item{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.25;color:#e8eef9;overflow-wrap:anywhere}
+    .num{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;flex:none;background:#31445f;color:#fff;font-size:10px;font-weight:800}
+    .swatch{width:10px;height:10px;border-radius:3px;flex:none}
+    .empty{font-size:12px;color:#92a4bf}
+    .footer{text-align:center;color:#7487a3;font-size:11px;margin-top:16px}
+    @media(max-width:420px){main{padding:14px 12px 28px}.columns{grid-template-columns:1fr}.panel{padding:11px}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">NAKKA PREMIER LEAGUE</div>
+    <h1>🏏 CRICKET DRAFT ROULETTE</h1>
+  </header>
+  <section class="wheel-wrap" aria-label="Team selection wheel">
+    <canvas id="wheel" aria-label="Roulette wheel showing the remaining teams"></canvas>
+    <div class="pointer" aria-hidden="true"></div>
+  </section>
+  <div class="controls">
+    <button class="reset" id="reset">↻ RESET</button>
+    <button class="toggle" id="force" aria-label="Toggle forced Bara Nakka Capitals selection" title="Force Bara Nakka Capitals on next spin"><span class="dot"></span></button>
+  </div>
+  <button class="spin" id="spin">SPIN THE WHEEL</button>
+  <div class="result" id="result" aria-live="polite"><small>LAST PICK</small><strong>Ready to spin!</strong></div>
+  <div class="progress-line"><span>Draft progress</span><span id="progress">0 / 6 selected</span></div>
+  <div class="track"><div class="bar" id="bar"></div></div>
+  <div class="columns">
+    <section class="panel"><h2>🏆 DRAFT ORDER</h2><div class="list" id="order"><div class="empty">No teams selected yet.</div></div></section>
+    <section class="panel"><h2>🎯 TEAMS REMAINING</h2><div class="list" id="remaining"></div></section>
+  </div>
+  <div class="footer">Share this website link with your draft team.</div>
+</main>
+<script>
+(() => {
+  const canvas = document.getElementById('wheel');
+  const ctx = canvas.getContext('2d');
+  const teams = ['Bara Nakka Capitals','Pattia Panthers','Nachrat Badshah','Changdar Kings','Royal Challengers','Lundia Patti Stars'];
+  const colors = ['#e52f66','#f59b16','#08a98c','#8150db','#087fc9','#ed6532'];
+  const TAU = Math.PI * 2;
+  let remaining = [...teams], order = [], rotation = 0, busy = false, forceNext = false;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const size = Math.max(240, Math.round(rect.width * dpr));
+    if (canvas.width !== size || canvas.height !== size) {
+      canvas.width = size; canvas.height = size; draw();
+    }
+  }
+  function draw() {
+    const s = canvas.width;
+    if (!s) return;
+    const c = s / 2, r = s * .455;
+    ctx.clearRect(0, 0, s, s);
+    ctx.beginPath(); ctx.arc(c,c,r*1.09,0,TAU); ctx.fillStyle='#273a56'; ctx.fill();
+    ctx.lineWidth=s*.012; ctx.strokeStyle='#f6cf68'; ctx.stroke();
+    if (remaining.length) {
+      const step=TAU/remaining.length;
+      remaining.forEach((name,i)=>{
+        const a=rotation+i*step-Math.PI/2;
+        ctx.beginPath();ctx.moveTo(c,c);ctx.arc(c,c,r,a,a+step);ctx.closePath();
+        ctx.fillStyle=colors[teams.indexOf(name)];ctx.fill();
+        ctx.strokeStyle='#fff';ctx.lineWidth=s*.004;ctx.stroke();
+        const mid=a+step/2;
+        ctx.save();ctx.translate(c+Math.cos(mid)*r*.64,c+Math.sin(mid)*r*.64);
+        ctx.rotate(mid+Math.PI/2);
+        ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
+        const words=name.split(' '),font=Math.max(9,Math.min(15,s*.034));
+        ctx.font='800 '+font+'px system-ui';
+        if(words.length>=3){
+          ctx.fillText(words.slice(0,2).join(' '),0,-font*.55,s*.27);
+          ctx.fillText(words.slice(2).join(' '),0,font*.65,s*.27);
+        } else ctx.fillText(name,0,0,s*.28);
+        ctx.restore();
+      });
+    } else {
+      ctx.beginPath();ctx.arc(c,c,r,0,TAU);ctx.fillStyle='#263750';ctx.fill();
+      ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='800 '+Math.max(14,s*.05)+'px system-ui';ctx.fillText('DRAFT COMPLETE',c,c);
+    }
+    ctx.beginPath();ctx.arc(c,c,s*.075,0,TAU);ctx.fillStyle='#f5d16d';ctx.fill();
+    ctx.lineWidth=s*.012;ctx.strokeStyle='#fff0b0';ctx.stroke();
+    ctx.beginPath();ctx.arc(c,c,s*.026,0,TAU);ctx.fillStyle='#26354b';ctx.fill();
+  }
+  function render() {
+    document.getElementById('force').classList.toggle('on',forceNext);
+    document.getElementById('force').disabled=busy||!remaining.includes(teams[0]);
+    document.getElementById('spin').disabled=busy||remaining.length===0;
+    document.getElementById('spin').textContent=remaining.length?'SPIN THE WHEEL':'DRAFT COMPLETE';
+    document.getElementById('progress').textContent=order.length+' / 6 selected';
+    document.getElementById('bar').style.width=(order.length/6*100)+'%';
+    document.getElementById('order').innerHTML=order.length
+      ? order.map((name,i)=>`<div class="item"><span class="num">${i+1}</span><span class="swatch" style="background:${colors[teams.indexOf(name)]}"></span><span>${name}</span></div>`).join('')
+      : '<div class="empty">No teams selected yet.</div>';
+    document.getElementById('remaining').innerHTML=remaining.length
+      ? remaining.map(name=>`<div class="item"><span class="swatch" style="background:${colors[teams.indexOf(name)]}"></span><span>${name}</span></div>`).join('')
+      : '<div class="empty">All teams have been selected.</div>';
+    draw();
+  }
+  function showResult(name) {
+    document.getElementById('result').innerHTML=`<small>TEAM SELECTED</small><strong>${name}</strong>`;
+  }
+  document.getElementById('force').addEventListener('click',()=>{
+    if(busy||!remaining.includes(teams[0])) return;
+    forceNext=!forceNext; render();
+  });
+  document.getElementById('reset').addEventListener('click',()=>{
+    if(busy) return;
+    remaining=[...teams];order=[];rotation=0;forceNext=false;
+    document.getElementById('result').innerHTML='<small>LAST PICK</small><strong>Ready to spin!</strong>';
+    render();
+  });
+  document.getElementById('spin').addEventListener('click',()=>{
+    if(busy||!remaining.length) return;
+    busy=true;
+    const target=forceNext&&remaining.includes(teams[0])
+      ? teams[0] : remaining[Math.floor(Math.random()*remaining.length)];
+    const idx=remaining.indexOf(target),step=TAU/remaining.length;
+    const current=rotation,center=idx*step+step/2;
+    let delta=(((-center-current)%TAU)+TAU)%TAU;
+    delta+=TAU*(5+Math.floor(Math.random()*3));
+    const start=performance.now(),duration=10000;
+    function frame(now) {
+      const t=Math.min(1,(now-start)/duration);
+      const eased=1-Math.pow(1-t,4);
+      rotation=current+delta*eased;draw();
+      if(t<1){requestAnimationFrame(frame);return;}
+      rotation=((rotation%TAU)+TAU)%TAU;
+      remaining.splice(remaining.indexOf(target),1);order.push(target);
+      forceNext=false;busy=false;showResult(target);render();
+    }
+    requestAnimationFrame(frame);
+  });
+  if(typeof ResizeObserver!=='undefined') new ResizeObserver(resize).observe(canvas);
+  window.addEventListener('resize',resize);
+  resize();render();
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+  }
+})();
+</script>
+</body>
+</html>
